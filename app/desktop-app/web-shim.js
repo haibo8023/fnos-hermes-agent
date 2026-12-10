@@ -829,6 +829,12 @@
         remember: function () { return ok(); },
         set: function () { return ok(); },
         onDefaultChanged: unsub,
+        // 上游 1.0.0 新增（global.d.ts 里均为可选成员）。web 版只有一个内置本机连接、
+        // 没有原生「导出档案归档」通道，所以：连接记忆/导入是无副作用的 no-op，
+        // downloadArchive 回空文件名（前端拿到空名不会触发下载，也不会字段访问崩）。
+        importConnections: noop,
+        rememberConnection: noop,
+        downloadArchive: function () { return ok({ filename: '' }); },
       },
       settings: {
         getDefaultProjectDir: function () { return ok({ dir: '' }); },
@@ -844,6 +850,14 @@
         takePendingRun: function () { return ok(null); },
         ackPendingRun: noop,
         onPendingRun: unsub,
+        // 上游 1.0.0 新增的更新通道（stable/canary/main）+ 后台预下载（prestage）开关。
+        // 包由应用中心整体替换，web 版既没有通道也没有预下载能力 → 一律回 supported:false，
+        // 前端据此隐藏对应开关（比让它 404/undefined 更安全）。
+        setChannel: function () {
+          return ok({ supported: false, channel: CONFIG.branch || 'main', currentBranch: CONFIG.branch || 'main' });
+        },
+        getPrestage: function () { return ok({ enabled: false, supported: false }); },
+        setPrestage: function (on) { return ok({ enabled: !!on, supported: false }); },
       },
       zoom: {
         get: function () { return ok(1); },
@@ -854,8 +868,43 @@
       cloud: {
         status: function () { return ok({ loggedIn: false, connected: false, agents: [] }); },
         login: offline, logout: noop, discover: offline, agentSignIn: offline,
+        // 上游 1.0.0 把云登录做成「可取消的浏览器流程」，这两个成员在 global.d.ts 里**不是可选的**
+        // （cloud.cancelLogin / cloud.loginUrl），缺了前端一调就是 TypeError → 整个 renderer 进错误边界。
+        // web 版没有原生登录流程：直接回「已取消 / 没有待登录 URL」，让前端走它自己的降级分支。
+        cancelLogin: function () { return ok({ cancelled: true }); },
+        loginUrl: function () { return ok({ url: null }); },
       },
       dataUrlReadMax: { get: function () { return ok(0); }, set: noop },
+      // 上游 1.0.0 新增的插件「文件夹授权门」(ctx.files)。Electron 里由主进程弹原生选目录框并保管 grant；
+      // web 版没有原生对话框 → 一律回 ok:false（官方签名的失败分支），前端会把「授权失败」提示出来，
+      // 而不是 TypeError。grants 回空数组，revoke 回 removed:0，onChanged 给可退订的 no-op。
+      pluginFiles: {
+        request: function () {
+          return Promise.resolve({ ok: false, error: 'unsupported', message: 'web 版没有原生文件夹授权' });
+        },
+        grants: function () { return ok([]); },
+        revoke: function () { return ok({ ok: true, removed: 0 }); },
+        op: function () {
+          return Promise.resolve({ ok: false, error: 'unsupported', message: 'web 版不能操作插件文件夹' });
+        },
+        onChanged: unsub,
+      },
+      // 上游 1.0.0 新增的本机 UI 偏好存储：Electron 走 preload IPC，Webapp 走 /api/ui-preferences REST。
+      // 我们是 web 宿主，按官方 Webapp 的做法转 REST；端点不可用时 read 回 null，前端把它当「无偏好」。
+      uiPreferences: {
+        snapshot: null,
+        read: function () {
+          return core.api({ path: '/api/ui-preferences', method: 'GET' })
+            .then(function (d) { return d || null; })
+            .catch(function () { return null; });
+        },
+        write: function (payload) {
+          return core.api({ path: '/api/ui-preferences', method: 'PUT', body: payload || {} })
+            .then(function (d) { return d || null; })
+            .catch(function () { return null; });
+        },
+        onChanged: unsub,
+      },
       desktopMetrics: { setEnabled: noop, takeRendererCrashes: function () { return ok([]); }, ackRendererCrashes: noop },
       themes: {
         fetchMarketplace: function () { return ok({ themes: [] }); },
