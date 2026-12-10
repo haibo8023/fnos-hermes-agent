@@ -150,7 +150,9 @@ jobs:
         if: vars.DESKTOP_DIST_REFRESH == 'true' && steps.check.outputs.changed == 'true' && steps.rt.outputs.desktop_changed == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          # 上游 1.0.0 起 pnpm-workspace.yaml 设了 engineStrict: true，engines.node >= 26，
+          # 且 pnpm 版本钉在 pm/lock.json（12.15.0）。node 24 下 sync-dist.sh 会直接判失败。
+          node-version: '26'
 
       - name: Refresh desktop dist (upstream renderer + overlay)
         if: vars.DESKTOP_DIST_REFRESH == 'true' && steps.check.outputs.changed == 'true' && steps.rt.outputs.desktop_changed == 'true'

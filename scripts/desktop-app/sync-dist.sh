@@ -9,6 +9,11 @@
 #   而我们只需要 renderer 的 web 产物（index.html + assets/ + public/ 直拷 + emojibase 插件产物）。
 #   vite.config 的 publicDir=public、插件 hermes:emojibase-assets 已经覆盖了全部 web 资源。
 #
+# 包管理器：上游 1.0.0 起从 npm workspaces 换成 pnpm（root preinstall 明确拒绝 npm，
+#   pnpm-workspace.yaml 里 engineStrict: true 要求 node >= 26，pnpm 版本钉在
+#   pm/lock.json 的 packages.pnpm.version）。这里不再保留 npm 分支：上游只支持 pnpm，
+#   两条路径并存只会让「哪条在跑」变得不可判定。
+#
 # 失败策略：默认「告警 + 保留旧 dist + 退出 0」，不阻断上游同步；--strict 时退出 3。
 set -uo pipefail
 
@@ -18,6 +23,7 @@ TARGET="$ROOT/app/desktop-app"
 DIST=""
 STRICT=0
 NODE_DIR="${DESKTOP_DIST_NODE_DIR:-/vol1/@appcenter/nodejs_v24/bin}"
+NODE_MIN_MAJOR=26
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -36,41 +42,54 @@ fatal() {
   exit 0
 }
 
-# ── 0) 工具链 ────────────────────────────────────────────────────────────────
+# ── 0) 工具链：node >= 26 + pm/lock.json 钉住的 pnpm ─────────────────────────
 [ -d "$NODE_DIR" ] && export PATH="$NODE_DIR:$PATH"
 command -v node >/dev/null || fatal "环境里没有 node"
-command -v npm  >/dev/null || fatal "环境里没有 npm"
-export npm_config_engine_strict=false npm_config_fund=false npm_config_audit=false
 
-# 上游 engines 要求 npm <11.10 或 >=11.17；11.10–11.16 装 workspace 会漏装 devDeps
-# （实测 11.12.1 漏掉 @rolldown/plugin-babel，vite build 直接 ERR_MODULE_NOT_FOUND）。
-NPM="$(command -v npm)"
-NPM_V="$("$NPM" -v)"
-case "$NPM_V" in
-  11.1[0-6].*)
-    BOOT="${DESKTOP_DIST_NPM_PREFIX:-/tmp/desktop-dist-npm}"
-    if [ ! -x "$BOOT/bin/npm" ]; then
-      echo "── npm $NPM_V 不合规，引导一个合规 npm 到 $BOOT"
-      mkdir -p "$BOOT"
-      npm i -g npm@latest --prefix "$BOOT" --no-audit --no-fund >/dev/null 2>&1 \
-        || fatal "引导合规 npm 失败"
-    fi
-    NPM="$BOOT/bin/npm"
-    echo "── 使用 npm $("$NPM" -v) ($NPM)"
-    ;;
-esac
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if [ "${NODE_MAJOR:-0}" -lt "$NODE_MIN_MAJOR" ]; then
+  fatal "node 版本过低（$(node -v 2>/dev/null)）：上游 pnpm-workspace.yaml 设了 engineStrict: true，需要 node >= ${NODE_MIN_MAJOR}"
+fi
+
+LOCK="$UPSTREAM/pm/lock.json"
+[ -f "$LOCK" ] || fatal "找不到 $LOCK —— 上游 pnpm 版本钉在这个文件里"
+PNPM_PIN="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["packages"]["pnpm"]["version"])' "$LOCK" 2>/dev/null || true)"
+[ -n "$PNPM_PIN" ] || fatal "解析不到 $LOCK 里的 packages.pnpm.version"
+
+# pnpm 版本必须与钉住的版本完全一致：root preinstall 会比对 user agent，
+# 差一个补丁号就 Refuse 安装（不是警告，是直接退出）。
+PNPM=""
+if command -v pnpm >/dev/null 2>&1 && [ "$(pnpm -v 2>/dev/null)" = "$PNPM_PIN" ]; then
+  PNPM="$(command -v pnpm)"
+else
+  BOOT="${DESKTOP_DIST_PNPM_PREFIX:-/tmp/desktop-dist-pnpm}"
+  if [ -x "$BOOT/bin/pnpm" ] && [ "$("$BOOT/bin/pnpm" -v 2>/dev/null)" = "$PNPM_PIN" ]; then
+    PNPM="$BOOT/bin/pnpm"
+  else
+    command -v npm >/dev/null || fatal "环境里没有 npm（引导 pnpm 需要它）"
+    echo "── 引导 pnpm $PNPM_PIN → $BOOT"
+    mkdir -p "$BOOT"
+    npm i -g "pnpm@$PNPM_PIN" --prefix "$BOOT" --no-audit --no-fund >/dev/null 2>&1 \
+      || fatal "引导 pnpm $PNPM_PIN 失败"
+    [ -x "$BOOT/bin/pnpm" ] || fatal "引导后找不到 $BOOT/bin/pnpm"
+    PNPM="$BOOT/bin/pnpm"
+  fi
+fi
+echo "── node $(node -v) | pnpm $("$PNPM" -v) ($PNPM)"
 
 # ── 1) 构建 renderer（未提供 --dist 时）───────────────────────────────────────
 if [ -z "$DIST" ]; then
   [ -d "$UPSTREAM/apps/desktop" ] || fatal "找不到 $UPSTREAM/apps/desktop"
   DIST="$(mktemp -d /tmp/desktop-dist.XXXXXX)"
-  # 注意：NODE_ENV=production 会让 npm 跳过 devDependencies，而 vite.config 依赖的
+  # 注意：NODE_ENV=production 会让包管理器跳过 devDependencies，而 vite.config 依赖的
   # @vitejs/plugin-react / @rolldown/plugin-babel 都是 devDep（实测漏装 → vite build ERR_MODULE_NOT_FOUND）。
-  echo "── npm ci ($UPSTREAM, apps/desktop workspace)"
-  (cd "$UPSTREAM" && env -u NODE_ENV "$NPM" ci --workspace apps/desktop --include-workspace-root \
-      --ignore-scripts --no-audit --no-fund) || fatal "npm ci 失败"
+  # --ignore-scripts：只要 renderer 的 JS 产物，不跑 electron 二进制下载 / node-pty 原生编译。
+  echo "── pnpm install --filter hermes... ($UPSTREAM)"
+  (cd "$UPSTREAM" && env -u NODE_ENV "$PNPM" install \
+      --filter 'hermes...' --frozen-lockfile --ignore-scripts --reporter=append-only) \
+    || fatal "pnpm install 失败"
   echo "── vite build (renderer) → $DIST"
-  (cd "$UPSTREAM/apps/desktop" && NODE_ENV=production npx vite build \
+  (cd "$UPSTREAM/apps/desktop" && NODE_ENV=production "$PNPM" exec vite build \
       --outDir "$DIST" --emptyOutDir) || fatal "vite build 失败"
 fi
 
