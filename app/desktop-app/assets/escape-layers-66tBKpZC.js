@@ -1,0 +1,1 @@
+var e={splash:5,narrowOverlay:10,layoutEdit:20,zoneEditor:30,overlay:40,sheet:45,linkCard:47,subagentPopover:48,drag:50},t=new Map;function n(e){let n=Symbol(`escape-layer`);return t.set(n,e),()=>{t.delete(n)}}function r(e){for(let n of t.values())if(n>e)return!1;return!0}export{r as n,n as r,e as t};

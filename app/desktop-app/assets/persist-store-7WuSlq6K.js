@@ -1,0 +1,1 @@
+function e(e,t,n){let r=!0,i=JSON.stringify(n),a=e.subscribe(e=>t(e,r?{isDefault:JSON.stringify(e)===i,provisional:!0}:{}));return r=!1,a}export{e as t};

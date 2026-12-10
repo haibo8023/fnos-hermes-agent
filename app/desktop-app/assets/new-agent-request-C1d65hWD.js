@@ -1,0 +1,1 @@
+import{a as e}from"./connection-registry-state-DM3I2ILy.js";var t=[],n=e(null);function r(e){return t=[...t,e],()=>{t=t.filter(t=>t!==e)}}function i(){let e=t.at(-1);return e?(n.set({host:e,seq:(n.get()?.seq??0)+1}),!0):!1}export{r as n,i as r,n as t};

@@ -1,0 +1,1 @@
+function e(e){let t=e.nativeEvent??e;return!!(t.isComposing||e.isComposing)||t.keyCode===229||e.keyCode===229}function t(t){return t.key===`Enter`&&!e(t)}function n(t=window){let n=t=>{t.key===`Escape`&&e(t)&&t.stopImmediatePropagation()};return t.addEventListener(`keydown`,n,{capture:!0}),()=>t.removeEventListener(`keydown`,n,{capture:!0})}export{e as n,t as r,n as t};

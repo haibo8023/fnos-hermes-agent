@@ -1,0 +1,1 @@
+export{iu as default}from"./shiki-DG_aN0wC.js";

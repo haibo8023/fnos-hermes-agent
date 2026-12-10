@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#0a0a0a" />
+    <!-- The redesign's two faces (fonts/*.ttf, @font-face in app/redesign/tokens/type.css). Preloaded
+         so the first portal paint already has them instead of swapping them in a beat later; Vite
+         rewrites a link href like any other HTML asset reference, so these follow the hashed build
+         assets. -->
+    <link rel="preload" as="font" type="font/ttf" href="./assets/Oswald-Btv4ouYq.ttf" crossorigin />
+    <link rel="preload" as="font" type="font/ttf" href="./assets/MonaSans-CXU_jRqF.ttf" crossorigin />
     <link rel="icon" type="image/png" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="shortcut icon" href="./apple-touch-icon.png" />
@@ -42,13 +48,15 @@
         // localStorage unavailable — keep UA defaults.
       }
     </script>
-    <script type="module" crossorigin src="./assets/index-CShEpwsK.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/storage-C0O6CN6B.js">
-    <link rel="modulepreload" crossorigin href="./assets/sync-Ut0ZRPAf.js">
-    <link rel="modulepreload" crossorigin href="./assets/websocket-url-B0-xbNoE.js">
-    <link rel="modulepreload" crossorigin href="./assets/browser-transport-CJHQodLa.js">
+    <script type="module" crossorigin src="./assets/index-Cs-pSQ6w.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-C_s2cVnS.js">
-    <link rel="modulepreload" crossorigin href="./assets/vendor-react-Blv46wfu.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-react-Ci1Y-9cf.js">
+    <link rel="modulepreload" crossorigin href="./assets/connection-registry-state-DM3I2ILy.js">
+    <link rel="modulepreload" crossorigin href="./assets/storage-DYl_AxDu.js">
+    <link rel="modulepreload" crossorigin href="./assets/sync-C6MWokZd.js">
+    <link rel="modulepreload" crossorigin href="./assets/text-BhcfrZBF.js">
+    <link rel="modulepreload" crossorigin href="./assets/browser-transport-RhgEVn4n.js">
+    <link rel="stylesheet" crossorigin href="./assets/browser-transport-D6uws6fS.css">
   <script>window.__HERMES_WEB_CONFIG__ = window.__HERMES_WEB_CONFIG__ || { base: "/proxy/dashboard", token: "", profile: null };</script>
 <style id="hermes-webline-overrides">
   button[data-slot="searchable-select-trigger"] { min-width: 240px; }

@@ -1,0 +1,1 @@
+import{na as e}from"./storage-DYl_AxDu.js";function t(t){return(e()?t.metaKey:t.ctrlKey)&&!t.shiftKey&&t.key.toLowerCase()===`l`}export{t};

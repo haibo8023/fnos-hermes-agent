@@ -1,0 +1,1 @@
+import{a as e}from"./connection-registry-state-DM3I2ILy.js";var t=0,n=e(0);function r(){return t}function i(){t+=1,n.set(t)}export{r as n,i as r,n as t};
