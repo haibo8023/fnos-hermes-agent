@@ -1,19 +1,20 @@
 diff --git a/app/hermes-src/hermes_cli/web_routers/sessions.py b/app/hermes-src/hermes_cli/web_routers/sessions.py
+index fec7d4a..abe24b0 100644
 --- a/app/hermes-src/hermes_cli/web_routers/sessions.py
 +++ b/app/hermes-src/hermes_cli/web_routers/sessions.py
-@@ -16,7 +16,7 @@
+@@ -22,7 +22,7 @@ from typing import Annotated, Callable, Optional
  
- from fastapi import APIRouter, HTTPException, Query, Request
+ from fastapi import APIRouter, HTTPException, Query, Request, Response
  from fastapi.encoders import jsonable_encoder
 -from fastapi.responses import StreamingResponse
 +from fastapi.responses import JSONResponse, StreamingResponse
  
- from hermes_cli.session_listing import subagent_listing_scope
- from hermes_cli.web_deps import late
-@@ -170,6 +170,313 @@
-         # RuntimeError family, not sqlite3: same 503 payload as the analytics reads (#110054).
-         with corrupt_store_as_status(db.db_path):
+ from tui_gateway import git_probe
+ 
+@@ -285,6 +285,313 @@ def _resolve_session_id(store, session_id: str) -> Optional[str]:
              raise
+ 
+ 
 +
 +
 +# ── Script-only cron runs (no SessionDB row) ─────────────────────────────────
@@ -321,10 +322,10 @@ diff --git a/app/hermes-src/hermes_cli/web_routers/sessions.py b/app/hermes-src/
 +    page = _cron_output_messages(profile, session_id) or {"messages": []}
 +    return {**detail, "messages": page["messages"]}
 +
- 
- 
  # ``le=100`` on limit: an unbounded limit lets one request drag every session
-@@ -561,6 +868,12 @@
+ # row (plus correlated-subquery preview work) out of SQLite in a single hit.
+ @list_router.get("/api/sessions")
+@@ -702,6 +1009,12 @@ async def get_session_stats(profile: Optional[str] = None):
  
  @manage_router.get("/api/sessions/{session_id}")
  async def get_session_detail(session_id: str, profile: Optional[str] = None):
@@ -334,10 +335,10 @@ diff --git a/app/hermes-src/hermes_cli/web_routers/sessions.py b/app/hermes-src/
 +    if cron_run is not None:
 +        return cron_run
 +
-     def _detail(db):
-         sid = _resolve_session_id(db, session_id)
-         session = db.get_session(sid) if sid else None
-@@ -584,6 +897,12 @@
+     def _detail(store):
+         sid = _resolve_session_id(store, session_id)
+         entry = store.sessions.summary(sid) if sid and hasattr(store.sessions, "summary") else None
+@@ -767,6 +1080,12 @@ async def get_session_mutation_snapshot(session_id: str, request: Request, profi
  
  @manage_router.get("/api/sessions/{session_id}/latest-descendant")
  async def get_session_latest_descendant(session_id: str, profile: Optional[str] = None):
@@ -348,35 +349,35 @@ diff --git a/app/hermes-src/hermes_cli/web_routers/sessions.py b/app/hermes-src/
 +                "path": [session_id], "changed": False}
 +
      latest, path = await asyncio.to_thread(
-         _with_db, profile, lambda db: _session_latest_descendant(session_id, db), read_only=True)
+         _with_db, profile, lambda store: _session_latest_descendant(session_id, store), read_only=True)
      if not latest:
-@@ -728,6 +1047,10 @@
-     if order not in (None, "oldest", "latest"):
-         raise HTTPException(status_code=400, detail="order must be one of: oldest, latest")
- 
+@@ -979,6 +1298,10 @@ async def get_session_messages(
+     include_compacted: bool = Query(False), inline_images: bool = Query(True),
+     tool_preview_chars: _ToolPreviewChars = None,
+     before_cursor: Optional[str] = None):
 +    cron_page = await asyncio.to_thread(_cron_output_messages, profile, session_id)
 +    if cron_page is not None:
 +        return _cron_output_page(cron_page, limit=limit, offset=offset, order=order)
 +
-     def _read(db):
-         sid = _resolve_session_id(db, session_id)
-         if not sid:
-@@ -794,6 +1117,11 @@
-     """
-     from hermes_state_timeline import get_session_timeline as read_timeline
- 
+     if order not in (None, "oldest", "latest"):
+         raise HTTPException(status_code=400, detail="order must be one of: oldest, latest")
+     view = TranscriptView.DISPLAY if include_compacted else TranscriptView.ACTIVE
+@@ -1062,6 +1385,11 @@ async def get_session_timeline(
+     session_id: str, profile: Optional[str] = None,
+     limit: int = Query(500, ge=1, le=500), after_row_id: int = Query(0, ge=0),
+ ):
 +    cron_timeline = await asyncio.to_thread(
 +        _cron_output_timeline, profile, session_id, limit=limit, after_row_id=after_row_id)
 +    if cron_timeline is not None:
 +        return cron_timeline
 +
-     owner = _serving_profile(profile)
+     """Prompt metadata only, including compacted display history (never rewind rows).
  
-     def _read(db):
-@@ -811,6 +1139,13 @@
+     ``next_cursor`` is a stable logical first-row id; pass it as ``after_row_id``.
+@@ -1088,6 +1416,13 @@ async def get_session_messages_around(
+     limit: int = Query(120, ge=1, le=120),
+     tool_preview_chars: _ToolPreviewChars = None,
  ):
-     """Bounded display page starting at a timeline prompt; no intervening payloads."""
-     from hermes_state_timeline import get_session_messages_around as read_around
 +
 +    cron_around = await asyncio.to_thread(
 +        _cron_output_around, profile, session_id, row_id, limit=limit)
@@ -384,17 +385,17 @@ diff --git a/app/hermes-src/hermes_cli/web_routers/sessions.py b/app/hermes-src/
 +        if not cron_around:
 +            raise HTTPException(status_code=404, detail="Prompt not found")
 +        return cron_around
- 
+     """Bounded display page starting at a timeline prompt; no intervening payloads."""
      owner = _serving_profile(profile)
  
-@@ -929,6 +1264,10 @@
+@@ -1248,6 +1583,10 @@ def _compact_json(obj) -> str:
+ 
  @manage_router.get("/api/sessions/{session_id}/export")
  async def export_session_endpoint(session_id: str, profile: Optional[str] = None):
-     """Stream a single session (metadata + messages) as JSON."""
 +    cron_export = await asyncio.to_thread(_cron_output_export, profile, session_id)
 +    if cron_export is not None:
 +        return JSONResponse(cron_export)
 +
-     def _prepare_export(db):
-         sid = _resolve_session_id(db, session_id)
-         return (sid, db.get_session(sid)) if sid else None
+     """Stream a single session (metadata + messages) as JSON."""
+     def _prepare_export(store):
+         sid = _resolve_session_id(store, session_id)
