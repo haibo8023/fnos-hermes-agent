@@ -128,6 +128,30 @@
     return proto + "//" + location.host + base + "/api/ws?token=" + encodeURIComponent(token);
   }
 
+  // 本机连接的单一「来源」描述。上游 1.0.x 的 fleet/roster 聚合要求 connections.list()、
+  // getAgentRoster() 的返回值里带 sources 数组（形如 {connectionId, kind, label, reachable}）；
+  // 缺了它，前端 `for (const s of e.sources)` / `sources.some(...)` 会抛
+  // "e.sources is not iterable" / "reading 'some'"，整个 renderer 进错误边界（白屏 + “Hermes 无法启动”）。
+  function mkLocalSource() {
+    return {
+      connectionId: "local",
+      kind: "local",
+      label: "本机",
+      reachable: true,
+    };
+  }
+
+  // 上游 getAgentRoster() 的官方形状：{ agents, sources, primaryConnectionId }。
+  // 旧实现直接返回 []，前端解构 {agents, primaryConnectionId} 得到 undefined，
+  // 随后 agents.filter / sources.length 立即 TypeError。
+  function mkAgentRoster() {
+    return {
+      agents: [],
+      sources: [mkLocalSource()],
+      primaryConnectionId: "local",
+    };
+  }
+
   function mkConnection() {
     return {
       baseUrl: base,
@@ -440,7 +464,7 @@
     getProfileRoutes: function () { return Promise.resolve({}); },
     revalidateConnection: function () { return Promise.resolve(mkConnection()); },
     touchBackend: function () { return Promise.resolve({ ok: true }); },
-    getAgentRoster: function () { return Promise.resolve([]); },
+    getAgentRoster: function () { return Promise.resolve(mkAgentRoster()); },
     getActiveProfile: function () { return Promise.resolve({ profile: CONFIG.profile || null }); },
 
     // ── 连接配置(web 仅支持当前注入连接) ──
@@ -808,8 +832,10 @@
     var ns = {
       // 连接：web 只有内置本机连接（官方 Electron 可多条 + 托管更新）
       connections: {
-        list: function () { return ok({ connections: [localConnection()], primaryId: 'local' }); },
-        save: function () { return ok({ connections: [localConnection()], primaryId: 'local' }); },
+        // 形状对齐官方 Electron：{ connections, primaryId, sources }。
+        // 缺 sources 时前端 fleet 聚合会 `for (const s of e.sources)` 抛 not iterable。
+        list: function () { return ok({ connections: [localConnection()], primaryId: 'local', sources: [mkLocalSource()] }); },
+        save: function () { return ok({ connections: [localConnection()], primaryId: 'local', sources: [mkLocalSource()] }); },
         remove: function () { return Promise.resolve({ ok: false, error: 'web: 内置连接不可删除' }); },
         setPrimary: function () { return ok({ primaryId: 'local' }); },
         setLaunchMode: function () { return ok(); },
@@ -818,6 +844,17 @@
         updateManaged: null,   // 官方：不支持托管更新时为 null（前端用 `?? null` 判存在）
         updateAll: function () { return Promise.resolve({ ok: false, error: 'web: 托管更新不可用' }); },
         onChanged: unsub,
+      },
+      // 本机「在场/空闲」状态（Electron 由主进程采样；web 没有原生 presence）。
+      // 必须显式定义：Proxy 兜底会让 `hermesDesktop.presence` 变成「可调用的兜底」，
+      // 于是 use-status-snapshot 里 `if (!e.system) return` 不成立，接着
+      // presence.get() 解析出 null → `e.seq` 抛 "Cannot read properties of null (reading 'seq')"。
+      // 形状照上游内置的浏览器降级实现（main 里的 presence 默认值）。
+      presence: {
+        get: function () {
+          return ok({ system: false, idleSeconds: null, locked: false, suspended: false, seq: 0, sampledAt: Date.now() });
+        },
+        onChange: unsub,
       },
       profile: {
         getDefault: function () { return ok(CONFIG.profile || 'default'); },
