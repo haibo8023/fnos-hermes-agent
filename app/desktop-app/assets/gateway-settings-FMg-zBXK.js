@@ -1,1 +1,0 @@
-export{t as GatewaySettings}from"./gateway-settings-C3cF5DRQ.js";
