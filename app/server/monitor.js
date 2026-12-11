@@ -3424,6 +3424,29 @@ function spawnHermes(name, pidPath, args) {
     return { ok: false, error: "crash_loop" };
   }
 
+  // P0（2026-12-12）：清理「上一个以 root 身份运行的网关」遗留的 gateway.lock。
+  // 该锁由 root 以 0600 创建，应用改以 hermes-agent 运行时读不到 → hermes 端判
+  // foreign_stale_lock 并拒绝启动网关，门户一直停在「正在加载桌面应用…」。
+  // 仅当锁不可读（EACCES/EPERM）且 8742 未监听（确认没有活网关）时才删除：
+  // DATA_DIR 属主就是本进程用户且无 sticky 位，属主可删他人文件，无需 root。
+  if (name === "gateway") {
+    try {
+      const lockPath = `${DATA_DIR}/gateway.lock`;
+      if (existsSync(lockPath)) {
+        let unreadable = false;
+        try { readFileSync(lockPath); } catch (e) {
+          unreadable = !!(e && (e.code === "EACCES" || e.code === "EPERM"));
+        }
+        if (unreadable && !isPortListening(GATEWAY_PORT)) {
+          unlinkSync(lockPath);
+          log(`[gateway] 已清理残留锁 gateway.lock（不可读，上一个以 root 运行的网关遗留）`);
+        }
+      }
+    } catch (e) {
+      log(`[gateway] 清理 gateway.lock 失败（忽略）: ${e?.message || e}`);
+    }
+  }
+
   if (readPid(pidPath)) return { ok: true, msg: "already_running" };
 
   const logPath = `${VAR_DIR}/${name}.log`;
