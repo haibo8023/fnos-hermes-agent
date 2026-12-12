@@ -1,1 +1,0 @@
-export{ns as default}from"./shiki-DG_aN0wC.js";

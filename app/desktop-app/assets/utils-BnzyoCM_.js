@@ -1,1 +1,0 @@
-import{b as e}from"./vendor-md-BKVj-QXG.js";import{t}from"./bundle-mjs-Dvhef5Db.js";function n(...n){return t(e(n))}export{n as t};

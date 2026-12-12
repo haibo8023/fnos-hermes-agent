@@ -1,1 +1,0 @@
-export{r as default,r as getWasmInstance,i as wasmBinary}from"./shiki-DG_aN0wC.js";

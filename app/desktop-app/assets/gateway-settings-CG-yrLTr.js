@@ -1,0 +1,1 @@
+export{t as GatewaySettings}from"./gateway-settings-BC2an2-H.js";

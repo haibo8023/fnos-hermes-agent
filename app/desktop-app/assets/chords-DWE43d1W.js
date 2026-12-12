@@ -1,0 +1,1 @@
+import{ia as e}from"./storage-BqjgaLs_.js";function t(t){return(e()?t.metaKey:t.ctrlKey)&&!t.shiftKey&&t.key.toLowerCase()===`l`}export{t};

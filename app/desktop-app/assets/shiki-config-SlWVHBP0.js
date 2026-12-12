@@ -1,0 +1,1 @@
+var e={dark:`github-dark-dimmed`,light:`github-light-default`},t=`hermes-highlights-v1`;function n(e){return`${t}:${e.dark}:${e.light}`}export{n,e as t};
