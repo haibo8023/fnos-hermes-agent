@@ -4,12 +4,12 @@
 
 ## 版本号机制
 
-版本号 = **官方代号 + 迭代号**（`0.24.4.<迭代>`）：
+版本号 = **官方代号 + 迭代号**（`1.0.2.<迭代>`）：
 
-- 当前官方代号 `0.24.4` → 本项目 `0.24.4.36`
-- 官方代号升级到 `0.24.5` → 本项目从 `0.24.5.01` 重新开始迭代
+- 当前官方代号 `1.0.2` → 本项目 `1.0.2.2`
+- 官方代号升级到 `1.0.3` → 本项目从 `1.0.3.1` 重新开始迭代
 
-每次迭代版本号 +1（0.24.4.36 → 0.24.4.37 → ...），release tag 格式：`v0.24.4.36`
+每次迭代版本号 +1（1.0.2.1 → 1.0.2.2 → ...），release tag 格式：`v1.0.2.2`
 
 ## 仓库结构
 
@@ -28,6 +28,7 @@ fnos-hermes-agent-web/
 │   ├── sync-upstream.js    # 检测官方 hermes-agent 新版本（上游同步）
 │   ├── merge-upstream.js   # 上游受控合并 + 重放 patches/*.patch
 │   ├── build.sh            # 编译打包（FPK + 增量 tar）
+│   ├── build-venv-bundle.sh # 用当前 hermes-src 重打 venv-bundle（editable 全覆盖）
 │   ├── publish.sh          # 发布到 GitHub Release
 │   └── verify-fpk-fixes.sh # 离线验证（平台兼容 / editable 兜底 / 打包接线）
 ├── patches/                # 本地功能补丁（上游合并后自动重放，失配即构建失败）
@@ -64,9 +65,11 @@ monitor 的 `/api/app/hot-patch` 检测到 `hot-patch.json` 时，下载增量 t
 | `fpk/cmd/install_callback` | 内置 venv 部署后写 `site-packages/00-hermes-src.pth`（源码根进 `sys.path`） |
 | `fpk/cmd/upgrade_callback` | 同上，且放在「版本匹配直接退出」**之前**（旧逻辑会带着坏元数据早退） |
 | `app/server/monitor.js` | 每次拉起网关/仪表盘前自愈 `.pth`（热补丁升级不跑安装回调） |
+| `scripts/build-venv-bundle.sh` | **根治**：用当前 `app/hermes-src` 重打 bundle（自带 CPython 3.14 + `uv sync --frozen`），成品 `MAPPING` 覆盖全部顶层模块 |
 | `scripts/build.sh` + CI | `hermes_runtime_guard.py --bundle` 自检 bundle 覆盖率；CI 冒烟不再用 `PYTHONPATH` 掩盖 |
 
-根治仍是用 1.0 源码重打 bundle（`uv pip install -e .` 后 `MAPPING` 应 ≥ 顶层模块数）；
+bundle 已按 1.0 源码重打（`MAPPING` 121 / 顶层模块 121 / 未映射 0，`--bundle` 自检为绿）；
+`.pth` 兜底继续保留 —— 热补丁升级只换 `hermes-src`，不重建 editable 元数据。
 `patches/0002-gateway-config-platform-compat.patch` 另外解决 `Platform.WEIXIN/...` 静态属性
 在 Python 3.12+ 拿不到伪成员的问题（插件在 `register` 之前就引用它们）。
 
@@ -76,10 +79,13 @@ monitor 的 `/api/app/hot-patch` 检测到 `hot-patch.json` 时，下载增量 t
 # 1. 同步上游
 ./scripts/sync-upstream.sh
 
-# 2. 编译打包
+# 2. 重打 venv-bundle（仅当 app/hermes-src 顶层模块/依赖有变化；国内加 --index 镜像）
+./scripts/build-venv-bundle.sh
+
+# 3. 编译打包
 ./scripts/build.sh
 
-# 3. 发布（需 GITHUB_TOKEN）
+# 4. 发布（需 GITHUB_TOKEN）
 ./scripts/publish.sh
 ```
 

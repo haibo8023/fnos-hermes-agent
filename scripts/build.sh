@@ -67,7 +67,8 @@ if command -v python3 >/dev/null 2>&1 && [ -f "$GUARD" ]; then
   else
     echo "⚠ venv-bundle editable 元数据不全（bundle 由旧版源码树打包）→ 运行期靠 00-hermes-src.pth 兜底"
     echo "  · 兜底写入点：install_callback / upgrade_callback（部署后）+ monitor.js（拉起网关前自愈）"
-    echo "  · 根治建议：用 1.0 源码重打 venv-bundle（uv pip install -e . 后 MAPPING 应 >= 顶层模块数）"
+    echo "  · 根治：用 1.0 源码重打 venv-bundle —— bash scripts/build-venv-bundle.sh（uv sync 后"
+    echo "    editable MAPPING 应 >= 顶层模块数；成品自带 3.14 解释器，本自检随之转绿）"
   fi
 else
   echo "⚠ 跳过 venv-bundle 自检（无 python3 或缺少 $GUARD）"
