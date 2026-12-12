@@ -277,7 +277,8 @@ jobs:
           # editable 元数据兜底守卫必须随包分发：bundle 里的 __editable__ MAPPING 是打包时
           # 那棵源码树的快照，换 hermes-src 不会重建（1.0.0.04 事故：缺 57 个顶层模块）。
           # 运行期靠这个脚本写 site-packages/00-hermes-src.pth，缺了就没兜底了。
-          tar tzf "$FPK" | grep -q 'bin/hermes_runtime_guard.py' \
+          tar tzf "$FPK" > /tmp/fpk-list.txt
+          grep -q 'bin/hermes_runtime_guard.py' /tmp/fpk-list.txt \
             || { echo "✗ FPK 缺 bin/hermes_runtime_guard.py（editable 元数据兜底守卫）" >&2; exit 1; }
           echo "✓ 包内带 bin/hermes_runtime_guard.py"
           echo "✓ 包内校验通过：hermes_platform + venv-bundle 均在包内，目标版本 = $WANT"
