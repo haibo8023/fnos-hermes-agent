@@ -213,7 +213,7 @@ jobs:
           if [ -f fpk/venv-bundle.tar.gz ]; then
             echo "✓ venv-bundle 已存在于工作区"
           else
-            VENV_TAG="venv-bundle-py314-0.21.6.05"
+            VENV_TAG="venv-bundle-py314-1.0.2.2"
             VENV_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${VENV_TAG}/venv-bundle.tar.gz"
             echo "◈ 尝试本仓库载体: $VENV_URL"
             if curl -fsSL -o fpk/venv-bundle.tar.gz "$VENV_URL"; then
