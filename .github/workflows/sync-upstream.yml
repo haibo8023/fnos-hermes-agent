@@ -191,13 +191,25 @@ jobs:
       #   1) 首选本仓库 Release 载体资产 venv-bundle.tar.gz（tag=venv-bundle-py314-0.21.6.05）
 #      布局：venv/ + python/（自带 CPython 3.14；上游 0.21.6 起运行时要求 Python >=3.12）
       #   2) 兜底：从本仓库最近一个 .fpk Release 里解包提取（不再依赖任何外部仓库）
-      - name: Fetch venv-bundle
+      # venv-bundle：优先用本仓库 hermes-src 现场重打（editable 元数据必须对这棵树生成）。
+      # 1.0.0.04 事故的根因就是复用旧载体：bundle 的 __editable__ MAPPING 停在 64 项，
+      # 1.0 源码有 121 个顶层模块 → 57 个模块不可导入、平台插件全挂。重打一次约几分钟。
+      - name: Build venv-bundle (1.0 源码 editable 重打)
+        id: venvbuild
         if: steps.check.outputs.changed == 'true' && steps.rt.outputs.needs_build == 'true'
+        continue-on-error: true
+        run: bash scripts/build-venv-bundle.sh --out fpk/venv-bundle.tar.gz
+
+      # 兜底：重打失败（PyPI 抖动/网络）时退回旧载体，并在 Actions 摘要里告警 ——
+      # 那种包的 editable 元数据可能是陈旧的，运行期靠 00-hermes-src.pth 兜底。
+      - name: Fetch venv-bundle (fallback)
+        if: steps.check.outputs.changed == 'true' && steps.rt.outputs.needs_build == 'true' && steps.venvbuild.outcome != 'success'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p fpk
+          echo "::warning title=venv-bundle 重打失败::回退到旧载体，editable 元数据可能陈旧（运行期靠 00-hermes-src.pth 兜底）"
           if [ -f fpk/venv-bundle.tar.gz ]; then
             echo "✓ venv-bundle 已存在于工作区"
           else
