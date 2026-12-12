@@ -307,6 +307,15 @@ class Platform(Enum):
         pseudo._name_ = value.upper().replace("-", "_").replace(" ", "_")
         cls._value2member_map_[value] = pseudo
         cls._member_map_[pseudo._name_] = pseudo
+        # Python 3.12+ removed ``EnumMeta.__getattr__``, so attribute access no longer falls back
+        # to ``_member_map_``: a pseudo member registered here is reachable as ``Platform(value)``
+        # but never as ``Platform.NAME`` (3.14 raises AttributeError). Bundled platform plugins
+        # read ``Platform.WEIXIN``/``DINGTALK``/... at import time, before their own registration,
+        # so attach the member to the class dict too (``type.__setattr__`` skips EnumMeta's
+        # member-assignment guard). ``_member_names_`` is untouched: iteration/len still lists
+        # only the built-in members.
+        if pseudo._name_ not in cls.__dict__:
+            type.__setattr__(cls, pseudo._name_, pseudo)
         return pseudo
 
     @classmethod
@@ -348,6 +357,20 @@ def platform_value(key: Any) -> str:
 
 # Built-in values snapshotted before any dynamic _missing_ lookup.
 _BUILTIN_PLATFORM_VALUES = frozenset(m.value for m in Platform.__members__.values())
+
+# fnOS 1.0 兼容：bundled/catalog 平台插件在 ctx.register_platform 之前就引用
+# Platform.WEIXIN / DINGTALK / QQBOT / WECOM / YUANBAO 等静态属性（gateway_env 模块级字典），
+# 而 1.0 的 Platform 只在 _missing_/register 时才创建伪成员 → 插件加载报
+# "type object 'Platform' has no attribute 'WEIXIN'"。预先创建这些伪成员；
+# 必须放在 _BUILTIN_PLATFORM_VALUES 快照之后，避免把插件平台算成内置平台。
+for _compat_platform in (
+    "weixin", "dingtalk", "feishu", "qqbot", "wecom", "wecom_callback",
+    "google_chat", "homeassistant", "yuanbao",
+):
+    _compat_member = (Platform._value2member_map_.get(_compat_platform)
+                      or Platform._add_pseudo_member(_compat_platform))
+    # 3.14 的 Enum 属性访问走 _member_names_，伪成员不在其中，必须直接挂类属性。
+    type.__setattr__(Platform, _compat_member.name, _compat_member)
 
 # Platforms that bind a host TCP port. In a multiplexer only the default profile binds: a SECONDARY
 # profile's port-binder is built in shared-listener mode and served at /p/<profile>/<path> on the

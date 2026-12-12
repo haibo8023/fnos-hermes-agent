@@ -561,6 +561,47 @@ if [ "${SKIP_INSTALL}" = "false" ]; then
     log_msg "hermes binary verified"
 fi
 
+# ---------------------------------------------------------------------------
+# 运行时可导入性守卫（1.0.0.04 事故：editable 元数据缺 57 个顶层模块）
+# ---------------------------------------------------------------------------
+# venv-bundle 的 site-packages/__editable__*finder.py 里 MAPPING 是**打包时那棵源码树**
+# 的快照（64 项），而 1.0 的 hermes-src 有 121 个顶层模块/包 → gateway.platforms.base
+# 一 import 就 ModuleNotFoundError（微信/钉钉/QQ/企微/元宝/飞书全部加载失败）。
+# 兜底：写 site-packages/00-hermes-src.pth（源码根进 sys.path），不依赖 editable 元数据。
+ensure_src_on_path() {
+    [ -d "${HERMES_SRC}" ] || return 0
+    [ -x "${VENV_DIR}/bin/python3" ] || return 0
+    local _rc=0 _out="" _sp=""
+    if [ -f "${APP_DIR}/bin/hermes_runtime_guard.py" ]; then
+        _out="$("${VENV_DIR}/bin/python3" "${APP_DIR}/bin/hermes_runtime_guard.py" \
+            --src "${HERMES_SRC}" --venv "${VENV_DIR}" --write-pth 2>&1)" || _rc=$?
+    else
+        # 守卫脚本缺失（旧包/裁剪包）时退化为最小兜底：只写 .pth，不做覆盖率统计
+        for _sp in "${VENV_DIR}"/lib/python*/site-packages; do
+            if [ -d "${_sp}" ]; then
+                printf '%s\n' "${HERMES_SRC}" > "${_sp}/00-hermes-src.pth"
+            fi
+        done
+        log_msg "WARNING: hermes_runtime_guard.py 缺失，已按最小兜底写 00-hermes-src.pth"
+    fi
+    if [ -n "${_out}" ]; then
+        printf '%s\n' "${_out}" | while IFS= read -r _line; do log_msg "runtime: ${_line}"; done
+    fi
+    if [ "${_rc}" != "0" ]; then
+        log_msg "WARNING: 运行时可导入性守卫未通过(rc=${_rc})：editable 元数据不全且 .pth 未生效，平台插件可能加载失败"
+    fi
+    # 以 root 执行回调时 .pth 会落在 hermes-agent 的 venv 里 → 跟随 venv 属主，
+    # 否则日后 monitor 的自愈写入会因属主不符而失败（只影响可写性，不影响本次导入）。
+    if [ "$(id -u)" = "0" ]; then
+        for _sp in "${VENV_DIR}"/lib/python*/site-packages; do
+            { [ -f "${_sp}/00-hermes-src.pth" ] && chown --reference="${_sp}" "${_sp}/00-hermes-src.pth"; } 2>/dev/null || true
+        done
+    fi
+    return 0
+}
+
+ensure_src_on_path
+
 ACTUAL_VER=$("$UV" pip show --python "${VENV_DIR}/bin/python3" hermes-agent 2>>"${LOG_FILE}" | grep -i '^version' | awk '{print $2}' || echo "unknown")
 log_msg "hermes-agent installed: ${ACTUAL_VER}"
 

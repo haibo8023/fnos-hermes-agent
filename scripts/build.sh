@@ -46,6 +46,33 @@ mkdir -p "$DIST" "$BUILD_DIR"
 [ -f "fpk/config/bootstrap/hermes-version.env" ] || { echo "✗ 缺少 fpk/config/bootstrap/hermes-version.env" >&2; exit 1; }
 echo "✓ 前置校验通过"
 
+# ── venv-bundle editable 覆盖自检 ───────────────────────────────────
+# 1.0.0.04 事故：bundle 里的 __editable__*finder.py 是**旧版源码树**生成的快照
+# （MAPPING 64 项），而 1.0 的 hermes-src 有 121 个顶层模块/包 → 每个装出来的用户
+# 都缺 57 个模块（hermes_dir_acl / approval / bots / browser / speech / …），
+# gateway.platforms.base 一 import 就 ModuleNotFoundError → 微信/钉钉/QQ/企微/元宝/飞书
+# 全部加载失败。bundle 本体（含 editable 元数据）由打包机上的 uv pip install -e 生成，
+# 本脚本只做自检：覆盖不全时明确告警，并把运行期兜底机制（00-hermes-src.pth）讲清楚。
+# 兜底已在三处生效：install_callback / upgrade_callback 部署后写、monitor 拉起网关前自愈。
+echo "── venv-bundle editable 覆盖自检 ──"
+GUARD="fpk/bin/hermes_runtime_guard.py"
+if command -v python3 >/dev/null 2>&1 && [ -f "$GUARD" ]; then
+  set +e
+  _guard_out="$(python3 "$GUARD" --bundle fpk/venv-bundle.tar.gz --src app/hermes-src 2>&1)"
+  _guard_rc=$?
+  set -e
+  printf '%s\n' "$_guard_out" | sed 's/^/  /'
+  if [ "$_guard_rc" -eq 0 ]; then
+    echo "✓ venv-bundle editable 元数据覆盖完整"
+  else
+    echo "⚠ venv-bundle editable 元数据不全（bundle 由旧版源码树打包）→ 运行期靠 00-hermes-src.pth 兜底"
+    echo "  · 兜底写入点：install_callback / upgrade_callback（部署后）+ monitor.js（拉起网关前自愈）"
+    echo "  · 根治建议：用 1.0 源码重打 venv-bundle（uv pip install -e . 后 MAPPING 应 >= 顶层模块数）"
+  fi
+else
+  echo "⚠ 跳过 venv-bundle 自检（无 python3 或缺少 $GUARD）"
+fi
+
 # ── 隐私扫描（强制）─────────────────────────────────────────────────
 echo "── 隐私扫描 ──"
 PRIV_LEAKS="$(grep -rnE 'password[=:][^ ]{4,}|token[=:][A-Za-z0-9_\-.]{12,}|192\.168\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|/vol[0-9]+/@app(home|data)/|sk-[A-Za-z0-9]{20}' app/ fpk/config/ 2>/dev/null | grep -vE '\.pyc|node_modules|app_version|password[:=](password|true|false)|token[:=](token|true|false)' | head -20 || true)"
@@ -148,6 +175,8 @@ echo "── 打包完整 FPK ──"
   # git 已固化 755（fpk/cmd/*），这里再兜一层，防止检出/复制环节丢位。
   chmod 755 "$FPK_STAGE"/cmd/*
   cp -r fpk/bin "$FPK_STAGE/" 2>/dev/null || true
+  # 本地跑过 py_compile/验证脚本会在 fpk/bin 下留 __pycache__，别打进包
+  find "$FPK_STAGE/bin" -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
   cp -r fpk/config "$FPK_STAGE/"
   cp fpk/ICON.PNG fpk/ICON_256.PNG fpk/LICENSE "$FPK_STAGE/" 2>/dev/null || true
   cp -r fpk/wizard "$FPK_STAGE/" 2>/dev/null || true

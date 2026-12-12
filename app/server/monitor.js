@@ -3412,12 +3412,50 @@ function mergeEnvFile(env, path) {
   } catch (e) { /* 非致命 */ }
 }
 
+// P0（1.0.0.04 事故）：保证 hermes-src 在 venv 的 sys.path 上。
+//
+// venv-bundle 里的 editable 元数据（site-packages/__editable__*finder.py 的 MAPPING）
+// 是**打包时那棵源码树**的快照。bump 版本只替换 hermes-src（安装/升级回调解压 bundle、
+// 热补丁只覆盖 app/ 文件），MAPPING 不会重建 → 新版本新增的 57 个顶层模块
+// （hermes_dir_acl / approval / bots / browser / speech / hermes_state_* …）不可导入，
+// gateway.platforms.base 一 import 就 ModuleNotFoundError，微信/钉钉/QQ/企微/元宝/飞书
+// 全部加载失败。热补丁升级根本不跑 install/upgrade 回调，所以这里在每次拉起网关
+// （及仪表盘）前自愈：往 site-packages 落一行源码根 00-hermes-src.pth，`.pth` 由
+// site 模块逐行加入 sys.path，不依赖 editable 元数据是否完整。
+function ensureHermesSrcOnPath() {
+  const srcDir = `${APP_DIR}/hermes-src`;
+  const libDir = `${DATA_DIR}/venv/lib`;
+  try {
+    if (!existsSync(srcDir) || !existsSync(libDir)) return;
+    let changed = false;
+    for (const name of readdirSync(libDir)) {
+      if (!/^python3(\.\d+)?$/.test(name)) continue;
+      const sitePackages = `${libDir}/${name}/site-packages`;
+      if (!existsSync(sitePackages)) continue;
+      const pth = `${sitePackages}/00-hermes-src.pth`;
+      let current = "";
+      try { current = readFileSync(pth, "utf8"); } catch {}
+      // 逐行比较：源码根换了（升级/迁移盘位）就必须重写，否则 .pth 指向旧路径。
+      if (current.split("\n").map((s) => s.trim()).includes(srcDir)) continue;
+      writeFileSync(pth, `${srcDir}\n`);
+      changed = true;
+      log(`[runtime] 已写入 ${pth} → ${srcDir}（补齐 editable 元数据缺失的顶层模块）`);
+    }
+    return changed;
+  } catch (e) {
+    // 非致命：editable 元数据完整时本就不需要这行兜底。
+    log(`[runtime] 写入 hermes-src .pth 失败（忽略）: ${e?.message || e}`);
+    return false;
+  }
+}
+
 function spawnHermes(name, pidPath, args) {
   // P0 修复（v0.20.65）：拉起本包网关/仪表盘前，先清掉抢占本包端口的外来 hermes 进程，
   // 并让网关以 --replace 接管本包端口（8742），作为冗余兜底；主要冲突规避已靠端口迁移实现。
   if (name === "gateway" || name === "dashboard") {
     killForeignHermesProcesses();
     if (name === "gateway" && !args.includes("--replace")) args = [...args, "--replace"];
+    ensureHermesSrcOnPath();
   }
   if (pidPath === PID_GATEWAY && gatewayCrashLoop) {
     log(`Gateway 启动被阻止 — 已检测到崩溃循环（需配置消息平台或先停止再启动）`);

@@ -262,6 +262,12 @@ jobs:
           [ "$CMD_MODE" = "-rwxr-xr-x" ] \
             || { echo "✗ 包内 cmd/main 权限异常: $CMD_MODE（应为 -rwxr-xr-x）" >&2; exit 1; }
           echo "✓ 包内 cmd/main 权限正确: $CMD_MODE"
+          # editable 元数据兜底守卫必须随包分发：bundle 里的 __editable__ MAPPING 是打包时
+          # 那棵源码树的快照，换 hermes-src 不会重建（1.0.0.04 事故：缺 57 个顶层模块）。
+          # 运行期靠这个脚本写 site-packages/00-hermes-src.pth，缺了就没兜底了。
+          tar tzf "$FPK" | grep -q 'bin/hermes_runtime_guard.py' \
+            || { echo "✗ FPK 缺 bin/hermes_runtime_guard.py（editable 元数据兜底守卫）" >&2; exit 1; }
+          echo "✓ 包内带 bin/hermes_runtime_guard.py"
           echo "✓ 包内校验通过：hermes_platform + venv-bundle 均在包内，目标版本 = $WANT"
 
       # 先收敛仓库（VERSION / .upstream-state / 受控合并结果），再发布 Release。
@@ -285,15 +291,36 @@ jobs:
           [ -n "$PY" ] || { echo "✗ bundle 内未找到 CPython 解释器（新布局应为 python/cpython-*）" >&2; exit 1; }
           [ -n "$SP" ] || { echo "✗ bundle 内未找到 venv/lib/python3.*/site-packages" >&2; exit 1; }
           echo "bundle Python: $("$PY" --version 2>&1) | site-packages: $SP"
-          HERMES_HOME=/tmp/vbsmoke-home PYTHONPATH="$PWD/app/hermes-src:$SP" "$PY" -c "
-          import sys
+          # ── 1) editable 覆盖自检（bundle 内的 MAPPING vs 包内 hermes-src 顶层模块）──
+          # 1.0.0.04 事故：MAPPING 只有 64 项、源码树有 121 个顶层模块，57 个模块导入即
+          # ModuleNotFoundError → gateway.platforms.* 全挂。bundle 由打包机 uv pip install -e
+          # 生成，本项目不重建它，所以这里只告警（不阻断发布），兜底由下面的 .pth 保证。
+          set +e
+          python3 fpk/bin/hermes_runtime_guard.py --bundle fpk/venv-bundle.tar.gz --src "$PWD/app/hermes-src"
+          GUARD_RC=$?
+          set -e
+          if [ "$GUARD_RC" -ne 0 ]; then
+            echo "::warning title=venv-bundle editable 元数据不全::bundle 由旧版源码树打包，运行期靠 00-hermes-src.pth 兜底（install/upgrade 回调 + monitor 启动守卫）；建议用 1.0 源码重打 bundle"
+          fi
+          # ── 2) 模拟 install_callback 的部署动作：落 site-packages/00-hermes-src.pth ──
+          "$PY" fpk/bin/hermes_runtime_guard.py --src "$PWD/app/hermes-src" --site-packages "$SP" --write-pth
+          # ── 3) 真跑导入：只用 bundle 的 venv（site.addsitedir 会处理 .pth）──
+          # 旧写法 PYTHONPATH="$PWD/app/hermes-src:$SP" 把源码根直接塞进搜索路径，
+          # 于是**无论 editable 元数据全不全都能导入** → 1.0.0.04 的缺模块问题一路放行到真机。
+          # 现在必须证明「只靠 bundle 自带环境 + 兜底 .pth」也能导入。
+          HERMES_HOME=/tmp/vbsmoke-home "$PY" -c "
+          import sys, site
           assert sys.version_info >= (3, 12), (
               f'bundle 的 Python 过旧（{sys.version.split()[0]}）：上游运行时自 0.21.6 起需要 >=3.12'
               '（PEP 649 延迟注解 / tarfile filter 等）。请重建 venv-bundle。')
+          site.addsitedir('$SP')
           import gateway.config, hermes_cli.gateway, agent.context_engine, tools.terminal_tool, cron
+          import hermes_dir_acl, approval, bots, browser, speech
+          from gateway.config import Platform
+          assert Platform.WEIXIN.value == 'weixin', 'Platform.WEIXIN 兼容层失效（插件注册前静态引用会 AttributeError）'
           print('✓ 运行时导入冒烟通过（Python', sys.version.split()[0], '）')
           "
-          echo "✓ venv-bundle 与 app/hermes-src 兼容"
+          echo "✓ venv-bundle 与 app/hermes-src 兼容（含 editable 兜底 .pth 路径）"
 
       - name: Push
         if: steps.check.outputs.changed == 'true'

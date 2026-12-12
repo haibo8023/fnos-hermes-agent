@@ -157,6 +157,42 @@ fi
 
 INSTALLED_VER=$("$UV" pip show --python "${VENV_DIR}/bin/python3" hermes-agent 2>/dev/null | grep -i '^version' | awk '{print $2}' || true)
 
+# ---------------------------------------------------------------------------
+# 2.5 运行时可导入性守卫（必须放在「版本匹配直接退出」之前）
+# ---------------------------------------------------------------------------
+# 1.0.0.04 事故：venv-bundle 的 editable 元数据是旧版源码树快照（MAPPING 64 项），
+# 而 1.0 的 hermes-src 有 121 个顶层模块/包 → gateway.platforms.* 一 import 就
+# ModuleNotFoundError（微信/钉钉/QQ/企微/元宝/飞书全部加载失败）。
+# 旧逻辑只要 `uv pip show` 版本号相等就 "hermes OK … no action needed" 直接退出，
+# 元数据问题永远没人修；这里先补 site-packages/00-hermes-src.pth（源码根进 sys.path），
+# 让版本匹配的免安装路径也自愈。
+ensure_src_on_path() {
+    [ -d "${HERMES_SRC}" ] || return 0
+    [ -x "${VENV_DIR}/bin/python3" ] || return 0
+    local _rc=0 _out="" _sp=""
+    if [ -f "${APP_DIR}/bin/hermes_runtime_guard.py" ]; then
+        _out="$("${VENV_DIR}/bin/python3" "${APP_DIR}/bin/hermes_runtime_guard.py" \
+            --src "${HERMES_SRC}" --venv "${VENV_DIR}" --write-pth 2>&1)" || _rc=$?
+    else
+        # 守卫脚本缺失（旧包/裁剪包）时退化为最小兜底：只写 .pth，不做覆盖率统计
+        for _sp in "${VENV_DIR}"/lib/python*/site-packages; do
+            if [ -d "${_sp}" ]; then
+                printf '%s\n' "${HERMES_SRC}" > "${_sp}/00-hermes-src.pth"
+            fi
+        done
+        log_msg "WARNING: hermes_runtime_guard.py 缺失，已按最小兜底写 00-hermes-src.pth"
+    fi
+    if [ -n "${_out}" ]; then
+        printf '%s\n' "${_out}" | while IFS= read -r _line; do log_msg "runtime: ${_line}"; done
+    fi
+    if [ "${_rc}" != "0" ]; then
+        log_msg "WARNING: 运行时可导入性守卫未通过(rc=${_rc})：editable 元数据不全且 .pth 未生效，平台插件可能加载失败"
+    fi
+    return 0
+}
+
+ensure_src_on_path
+
 if [ -n "${INSTALLED_VER}" ] && [ "${INSTALLED_VER}" = "${HERMES_VERSION}" ]; then
     # 版本匹配，再验证二进制能跑
     if [ -x "${HERMES}" ] && timeout 10 "${HERMES}" --version >/dev/null 2>&1; then
@@ -228,6 +264,9 @@ if [ ! -f "${HERMES}" ]; then
 fi
 
 log_msg "hermes binary verified"
+
+# 安装完成后再跑一次守卫：本次新建的 venv（之前不存在）只有到这里 python3 才可用
+ensure_src_on_path
 
 ACTUAL_VER=$("$UV" pip show --python "${VENV_DIR}/bin/python3" hermes-agent 2>/dev/null | grep -i '^version' | awk '{print $2}' || echo "unknown")
 log_msg "hermes upgraded: ${ACTUAL_VER}"
