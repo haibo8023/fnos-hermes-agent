@@ -6,7 +6,7 @@
 --------------------------
 `venv-bundle.tar.gz` 里的 editable 安装元数据是**旧版源码**生成的：
 `site-packages/__editable___hermes_agent_0_0_0_finder.py` 的 ``MAPPING`` 只有 64 项，
-而包里 `hermes-src` 有 121 个顶层模块/包 → ``import gateway.platforms.weixin`` 直接
+而包里 `hermes-src` 有 121 个顶层模块/包 → 任何用到 `hermes_dir_acl` 的模块一 import 就
 ``ModuleNotFoundError: No module named 'hermes_dir_acl'``，所有消息平台（微信/钉钉/QQ/
 企微/元宝/飞书…）加载失败。
 

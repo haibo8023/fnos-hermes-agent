@@ -328,6 +328,9 @@ jobs:
               '（PEP 649 延迟注解 / tarfile filter 等）。请重建 venv-bundle。')
           site.addsitedir('$SP')
           import gateway.config, hermes_cli.gateway, agent.context_engine, tools.terminal_tool, cron
+          # 平台适配器在 1.0 已全部迁到 plugins/platforms（core 只留 api_server/webhook/msgraph）；
+          # 用插件路径真导入，才能拦住「包内平台插件加载即崩」这类事故
+          import plugins.platforms.weixin.adapter, plugins.platforms.qqbot.adapter
           import hermes_dir_acl, approval, bots, browser, speech
           from gateway.config import Platform
           assert Platform.WEIXIN.value == 'weixin', 'Platform.WEIXIN 兼容层失效（插件注册前静态引用会 AttributeError）'

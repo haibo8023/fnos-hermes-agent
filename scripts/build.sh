@@ -98,7 +98,11 @@ cp -r app/desktop-app "$APP_STAGE/desktop-app"
 
 # 3. hermes-src（本地维护树，含全部修复；官方上游更新经 sync-upstream 合并进来）
 cp -r app/hermes-src "$APP_STAGE/hermes-src"
-echo "✓ hermes-src 已带入（本地维护树）"
+# 载荷卫生：本地跑过导入/测试会在源码树里留 __pycache__/*.pyc（编译它的解释器版本还可能
+# 与设备上的 3.14 不一致），一律不进包 —— 运行时首启会自己生成。
+find "$APP_STAGE/hermes-src" -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
+find "$APP_STAGE/hermes-src" -name '*.pyc' -delete 2>/dev/null || true
+echo "✓ hermes-src 已带入（本地维护树，已剔 __pycache__/*.pyc）"
 
 # 4. ui（dashboard 前端，可选）
 if [ -d "app/ui" ]; then
