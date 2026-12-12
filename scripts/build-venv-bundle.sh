@@ -227,7 +227,7 @@ done
 # 改成相对软链（同一个 python/ 目录内，装到哪都能用）。
 for alias in "$WORK"/python/cpython-3*-linux-*; do
   [ -L "$alias" ] || continue
-  ln -sfn "$(basename "$(readlink -f "$alias")")" "$alias"
+  ln -sfn "$(basename "$(readlink "$alias")")" "$alias"
 done
 
 # uv 的运行期残留（下载临时目录/锁/说明文件）不随包分发
