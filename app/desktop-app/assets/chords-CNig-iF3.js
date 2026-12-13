@@ -1,0 +1,1 @@
+import{$i as e}from"./storage-39Tskx74.js";function t(t){return(e()?t.metaKey:t.ctrlKey)&&!t.shiftKey&&t.key.toLowerCase()===`l`}export{t};

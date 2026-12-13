@@ -1,1 +1,0 @@
-import{aa as e}from"./storage-DdnuV2g6.js";function t(t){return(e()?t.metaKey:t.ctrlKey)&&!t.shiftKey&&t.key.toLowerCase()===`l`}export{t};

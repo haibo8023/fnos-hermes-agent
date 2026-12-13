@@ -1,1 +1,0 @@
-export{Bs as openUpdatesWindow}from"./connections-CBFm9PWI.js";
