@@ -1,0 +1,1 @@
+import{o as e}from"./rolldown-runtime-DLMaRju-.js";import{U as t,V as n}from"./vendor-react-CnF-5XRm.js";var r=e(t(),1),i=e(n(),1);function a(e){let t,n,a=()=>n??=e().then(e=>t=e,e=>{throw n=void 0,e}),o=(0,r.lazy)(async()=>({default:await a()}));function s(e){"use no memo";return(0,i.jsx)(t??o,{...e})}return Object.assign(s,{preload:a})}export{a as t};

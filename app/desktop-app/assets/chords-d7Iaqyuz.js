@@ -1,0 +1,1 @@
+import{ea as e}from"./storage-B2edMI5n.js";function t(t){return(e()?t.metaKey:t.ctrlKey)&&!t.shiftKey&&t.key.toLowerCase()===`l`}export{t};
