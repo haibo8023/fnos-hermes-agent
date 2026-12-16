@@ -1,0 +1,1 @@
+var e=new Set([`hud`,`overlay`,`quick`,`wake`]);function t(t=window.location.search){let n=new URLSearchParams(t).get(`win`);return!!(n&&e.has(n))}export{t};
