@@ -1,1 +1,0 @@
-export{t as GatewaySettings}from"./gateway-settings-D_I6hK4v.js";

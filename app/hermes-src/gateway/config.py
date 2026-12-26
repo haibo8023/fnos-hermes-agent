@@ -363,6 +363,10 @@ for _compat_platform in (
     # 3.14 的 Enum 属性访问走 _member_names_，伪成员不在其中，必须直接挂类属性。
     type.__setattr__(Platform, _compat_member.name, _compat_member)
 
+# Relay exclusivity and scale-to-zero care about inbound messaging. Push is send-only;
+# use platform values because plugin platforms need not be registered at import time.
+PLATFORMS_WITHOUT_MESSAGING_INGRESS = frozenset({"local", "api_server", "webhook", "push"})
+
 # Platforms that bind a host TCP port. In a multiplexer only the default profile binds: a SECONDARY
 # profile's port-binder is built in shared-listener mode and served at /p/<profile>/<path> on the
 # default's listener (gateway/platforms/shared_ingress.py); api_server/webhook are mirrored there.
@@ -1015,10 +1019,10 @@ def _validate_gateway_config(config: GatewayConfig) -> None:
         token = pconfig.token
         if token.strip() and not has_usable_secret(token, min_length=4):
             logger.error(
-                "%s is enabled but %s is set to a placeholder value ('%s'). "
+                "%s is enabled but %s is set to a placeholder value. "
                 "Set a real bot token before starting the gateway. "
                 "The adapter will NOT be started.",
-                platform.value, env_name, token.strip()[:6] + "...",
+                platform.value, env_name,
             )
             pconfig.enabled = False
 

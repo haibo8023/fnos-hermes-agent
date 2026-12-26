@@ -1,0 +1,1 @@
+import{C as e}from"./vendor-md-C0aoE939.js";import{n as t}from"./bundle-mjs-Dr4-O7tJ.js";function n(...n){return t(e(n))}export{n as t};

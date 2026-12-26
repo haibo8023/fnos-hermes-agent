@@ -38,8 +38,12 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, TypedDict
 
 from agent import deadline as agent_deadline
-from tools.code_execution_rpc import dispatch_sandbox_call
+from agent.delegation_context import current_delegation_id, is_delegated_child_context
+from hermes_cli._subprocess_compat import agent_job_prefix
+from tools.code_execution_rpc import RpcLog, dispatch_sandbox_call, in_flight_fields, tool_errors_since
 from tools.context import prompt_callback_accessors
+from tools.results import truncation_notice
+from tools.code_output_advice import saved_output_advice
 from tools.terminal_tool_result import _cwd_fallback_note
 
 logger = logging.getLogger(__name__)
@@ -201,6 +205,8 @@ def run_cell(request, execution_count):
     _scan_edited_modules(False)  # modules this cell imported are watched from now on
     stdout_text, stdout_clipped = _clip(out.getvalue())
     stderr_text, stderr_clipped = _clip(err.getvalue())
+    if stderr_clipped:
+        stderr_text += "\\n\\n... [OUTPUT TRUNCATED - %d chars of stderr omitted] ...\\n" % (len(err.getvalue()) - _CAPTURE_LIMIT)
     return {
         "stale_modules": stale_modules,
         "id": request.get("id", ""), "status": status,
@@ -406,21 +412,25 @@ class CellAuthority:
 
 
 class _BoundedBuffer:
-    """Byte chunks capped at a total size; ``drain`` returns text and resets."""
+    """Raw fd bytes: the first *cap*, then a notice counting the rest. Head only: these bytes are redacted
+    after ``drain``, and a kept tail could start inside a secret whose recognizable prefix was dropped."""
 
     def __init__(self):
-        self.chunks: list[bytes] = []
-        self.total = 0
+        self.lock = threading.Lock()
+        self.head, self.omitted = bytearray(), 0
 
     def append(self, data: bytes, cap: int) -> None:
-        keep = data[: max(0, cap - self.total)]
-        if keep:
-            self.chunks.append(keep)
-            self.total += len(keep)
+        with self.lock:
+            kept = data[:max(0, cap - len(self.head))]
+            self.head += kept
+            self.omitted += len(data) - len(kept)
 
     def drain(self) -> str:
-        chunks, self.chunks, self.total = self.chunks, [], 0
-        return b"".join(chunks).decode("utf-8", errors="replace")
+        with self.lock:
+            head, omitted = self.head, self.omitted
+            self.head, self.omitted = bytearray(), 0
+        notice = truncation_notice(omitted, omitted + len(head), unit="bytes") if omitted else ""
+        return head.decode("utf-8", errors="replace") + notice
 
 
 def _kill_process_group(proc) -> None:
@@ -453,7 +463,7 @@ class SessionKernel:
         self.sock_path: Optional[str] = None
         self.server_sock: Optional[socket.socket] = None
         self.stop_event = threading.Event()
-        self.tool_call_log: list = []
+        self.tool_call_log = RpcLog()
         self.cell_log_start = 0
         self.tool_call_counter: list[int] = [0]
         # Cells currently attached (bumped under the registry lock on selection, dropped when the
@@ -603,7 +613,8 @@ def _resolve_owner(task_id: str) -> str:
 
     Delegated children INHERIT the parent's approval session key — without the ``::child::``
     qualifier a child's execute_code would attach to the parent's kernel and read its state
-    (verified live, both directions). Children get their own kernels keyed by delegation session id.
+    (verified live, both directions). Children get their own kernels keyed by delegation id, which
+    stays fixed when compression rotates the child's session id mid-run.
     """
     try:
         from approval.context import get_current_session_key
@@ -616,10 +627,9 @@ def _resolve_owner(task_id: str) -> str:
         # Session keys are not unique across hosted agents; a kernel belongs to one agent's sandbox.
         owner = f"{sandbox}:{owner}"
     try:
-        from agent.delegation_context import is_delegated_child_context
         if is_delegated_child_context():
             from gateway.session_context import get_session_env
-            child_id = get_session_env("HERMES_SESSION_ID", "") or (task_id or "")
+            child_id = current_delegation_id() or get_session_env("HERMES_SESSION_ID", "") or (task_id or "")
             owner = f"{owner}{_CHILD_OWNER_QUALIFIER}{child_id}"
     except Exception:
         pass
@@ -700,13 +710,14 @@ def _rpc_forever(kernel: SessionKernel, max_tool_calls: int,
 
 def _stdout_reader(kernel: SessionKernel) -> None:
     """Split the child's stdout into protocol frames and raw passthrough."""
-    from tools.code_execution_tool import MAX_STDOUT_BYTES
     assert kernel.proc is not None and kernel.proc.stdout is not None
     stream = kernel.proc.stdout
     read1 = getattr(stream, "read1", stream.read)
     marker = ("\n" + kernel.sentinel + " ").encode("utf-8")
     def raw(data: bytes) -> None:
-        kernel.raw.append(data, MAX_STDOUT_BYTES)
+        # The spill cap, not the inline one: _truncate_stdout_text then sees the real size, says so
+        # and saves the full text.
+        kernel.raw.append(data, _RUNNER_SPILL_CHARS)
     buf = b""
     while True:
         # read1 returns as soon as any bytes arrive; a plain read(n) on a BufferedReader
@@ -840,7 +851,7 @@ def _spawn(kernel: SessionKernel, *, child_python: str, child_cwd: str,
     from hermes_cli.process_identity import spawn_owned
     try:
         kernel.proc = spawn_owned(
-            [child_python, os.path.join(kernel.tmpdir, "hermes_kernel_runner.py")], purpose="code-kernel",
+            [*agent_job_prefix(program=child_python), child_python, os.path.join(kernel.tmpdir, "hermes_kernel_runner.py")], purpose="code-kernel",
             # Strict mode passes an empty cwd: the kernel's staging dir plays the per-call tmpdir's role.
             cwd=child_cwd or kernel.tmpdir, env=child_env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.PIPE,
@@ -1072,6 +1083,7 @@ def _cell_result(kernel: SessionKernel, key: tuple, status: str, payload: dict[s
     )
     def clean(text: str) -> str:
         return _sanitize_output_text(text)
+    in_flight = in_flight_fields(kernel.tool_call_log)  # snapshot before teardown can finish a call
     if status in ("timeout", "interrupted"):
         # No safe way to interrupt one cell in place: kill the kernel, report the loss, respawn next call.
         _REGISTRY.discard(key, kernel)
@@ -1090,7 +1102,6 @@ def _cell_result(kernel: SessionKernel, key: tuple, status: str, payload: dict[s
     if lost_why:
         result["kernel"].update(state_lost=True, note=lost_state_note(lost_why))
     result.update(stdout_metadata)
-    from tools.code_execution_rpc import tool_errors_since
     tool_errors = tool_errors_since(kernel.tool_call_log, kernel.cell_log_start)
     if tool_errors:
         result["tool_errors"] = tool_errors
@@ -1105,8 +1116,8 @@ def _cell_result(kernel: SessionKernel, key: tuple, status: str, payload: dict[s
         if published:
             result["stdout_spill_path"] = published
             result["warning"] = (
-                f"Cell stdout exceeded the inline cap; head shown. FULL output saved to {published} "
-                f'; page it with read_file(path="{published}", offset=...) instead of re-running. '
+                f"Cell stdout exceeded the inline cap; head shown. FULL output saved to {published} ; "
+                f"{saved_output_advice(published)} "
                 "(Kernel state persists: printing a narrower slice next call is often cheaper.)"
             )
         elif result.get("stdout_spill_path"):
@@ -1150,9 +1161,11 @@ def _cell_result(kernel: SessionKernel, key: tuple, status: str, payload: dict[s
     elif status == "error":
         _REGISTRY.discard(key, kernel)
         result.update(exit_code=-1, error="The session kernel died while running the cell"
-                      + (": " + stderr_raw.strip() if stderr_raw.strip() else "."))
+                      + (": " + clean(stderr_raw).strip() if stderr_raw.strip() else "."))
     elif cell_stderr:
         result["output"] = _with_stderr(stdout_text, cell_stderr)
+    if result["status"] != "success":
+        result.update(in_flight or in_flight_fields(kernel.tool_call_log))
     return result
 
 
@@ -1186,7 +1199,6 @@ def execute_in_session_kernel(
         child_python = os.path.join(child_cwd or os.getcwd(), child_python)
     key = (_resolve_owner(task_id) or "", mode, child_python, tuple(sorted(sandbox_tools)))
     exec_start = time.monotonic()
-    from agent.delegation_context import is_delegated_child_context
     kernel, state_reset = _acquire_kernel(key, reset, pinned=is_delegated_child_context())
     try:
         return _run_cell(kernel, key, code, task_id=task_id, child_python=child_python, child_cwd=child_cwd,
@@ -1225,6 +1237,7 @@ def _run_cell(kernel: SessionKernel, key: tuple, code: str, *, task_id: str, chi
             staging_dir = kernel.tmpdir  # read before the result is assembled: a timeout tears the kernel down
             # Per-cell tool budget: the RPC loop enforces counter < max; reset without restarting.
             kernel.tool_call_counter[0] = 0
+            kernel.tool_call_log.limit_error = None
             kernel.cell_log_start = len(kernel.tool_call_log)
             kernel.raw.drain(), kernel.stderr.drain()  # raw output leaked between cells belongs to no cell
             kernel.cell_authority = authority

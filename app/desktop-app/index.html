@@ -40,6 +40,8 @@
             scheme = dark ? 'dark' : 'light'
           }
           document.documentElement.style.backgroundColor = bg
+          document.documentElement.style.setProperty('--hermes-boot-background', bg)
+          document.documentElement.dataset.hermesBootPaint = ''
           if (scheme === 'dark' || scheme === 'light') {
             document.documentElement.style.colorScheme = scheme
           }
@@ -48,16 +50,17 @@
         // localStorage unavailable — keep UA defaults.
       }
     </script>
-    <script type="module" crossorigin src="./assets/index-D5fa8P3V.js"></script>
+    <style>html[data-hermes-boot-paint]:not([data-hermes-mode]):not([data-hermes-glass]) body{background-color:var(--hermes-boot-background)}</style>
+    <script type="module" crossorigin src="./assets/index-7X8wr--E.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/transparent-windows-BoRpsOr5.js">
-    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-DLMaRju-.js">
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-Cw2AbfQG.js">
     <link rel="modulepreload" crossorigin href="./assets/connection-registry-state-DM3I2ILy.js">
-    <link rel="modulepreload" crossorigin href="./assets/preload-helper-DclECHGd.js">
-    <link rel="modulepreload" crossorigin href="./assets/storage-BCiIn7oF.js">
-    <link rel="modulepreload" crossorigin href="./assets/vendor-react-CnF-5XRm.js">
-    <link rel="modulepreload" crossorigin href="./assets/text-BhcfrZBF.js">
-    <link rel="modulepreload" crossorigin href="./assets/browser-transport-BcNvIwKT.js">
-    <link rel="modulepreload" crossorigin href="./assets/sync-0n1gs-T-.js">
+    <link rel="modulepreload" crossorigin href="./assets/preload-helper-DUTjbZNf.js">
+    <link rel="modulepreload" crossorigin href="./assets/storage-9T_JBP1V.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-react-CNAyS3wb.js">
+    <link rel="modulepreload" crossorigin href="./assets/text-Iwqzox8h.js">
+    <link rel="modulepreload" crossorigin href="./assets/browser-transport-B6mF6zUM.js">
+    <link rel="modulepreload" crossorigin href="./assets/sync-BQj6WqPf.js">
     <link rel="stylesheet" crossorigin href="./assets/browser-transport-D6uws6fS.css">
   <script>window.__HERMES_WEB_CONFIG__ = window.__HERMES_WEB_CONFIG__ || { base: "/proxy/dashboard", token: "", profile: null };</script>
 <style id="hermes-webline-overrides">

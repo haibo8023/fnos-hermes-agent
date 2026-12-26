@@ -1,0 +1,1 @@
+import{Qa as e}from"./storage-9T_JBP1V.js";function t(t){return(e()?t.metaKey:t.ctrlKey)&&!t.shiftKey&&t.key.toLowerCase()===`l`}export{t};
