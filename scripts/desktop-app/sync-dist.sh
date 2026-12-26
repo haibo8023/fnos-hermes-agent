@@ -2,7 +2,7 @@
 # 刷新 app/desktop-app：从上游 checkout 构建 desktop renderer 的 web dist → 同步进目标目录 → 叠加我们的 overlay。
 #
 #   bash scripts/desktop-app/sync-dist.sh [--upstream upstream] [--target app/desktop-app]
-#                                        [--dist <已构建好的 dist 目录>] [--strict]
+#                                        [--dist <已构建好的 dist 目录>]
 #
 # 为什么只跑 vite build、不跑上游的 build.mjs：
 #   上游 build.mjs 会连带 electron main/preload 打包和原生依赖 staging（需要 electron 二进制、Rust 工具链），
@@ -14,15 +14,13 @@
 #   pm/lock.json 的 packages.pnpm.version）。这里不再保留 npm 分支：上游只支持 pnpm，
 #   两条路径并存只会让「哪条在跑」变得不可判定。
 #
-# 失败策略：默认「告警 + 保留旧 dist + 退出 0」，不阻断上游同步；--strict 时退出 3。
-set -uo pipefail
+set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 UPSTREAM="$ROOT/upstream"
 TARGET="$ROOT/app/desktop-app"
 DIST=""
-STRICT=0
-NODE_DIR="${DESKTOP_DIST_NODE_DIR:-/vol1/@appcenter/nodejs_v24/bin}"
+NODE_DIR="${DESKTOP_DIST_NODE_DIR:-/vol1/@appcenter/nodejs_v26/bin}"
 NODE_MIN_MAJOR=26
 
 while [ $# -gt 0 ]; do
@@ -30,16 +28,14 @@ while [ $# -gt 0 ]; do
     --upstream) UPSTREAM="$2"; shift 2 ;;
     --target)   TARGET="$2"; shift 2 ;;
     --dist)     DIST="$2"; shift 2 ;;
-    --strict)   STRICT=1; shift ;;
+    --strict)   shift ;;  # 兼容旧调用，始终严格执行
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
 done
 
 fatal() {
-  echo "::warning title=desktop dist refresh::$1"
-  printf '✗ %s\n' "$1" >&2
-  [ "$STRICT" = "1" ] && exit 3
-  exit 0
+  echo "::error title=desktop dist refresh::$1" >&2
+  exit 3
 }
 
 # ── 0) 工具链：node >= 26 + pm/lock.json 钉住的 pnpm ─────────────────────────
@@ -109,12 +105,12 @@ rsync -a --delete \
 python3 "$ROOT/scripts/desktop-app/apply-overlay.py" \
   --target "$TARGET" --overlay "$ROOT/overlay/desktop-app" || fatal "apply-overlay 失败"
 # 静态资源要给应用用户可读（否则 monitor 读不了 → 500 → shim 加载失败，renderer 报 IPC bridge 不可用）
-chmod -R a+rX "$TARGET" 2>/dev/null || true
+chmod -R a+rX "$TARGET"
 
 # 桥面检查（warn-only）：上游前端新增了我们既未实现、也不在 ABSENT 清单里的桥能力时打 ::warning::
 # 这样上游前端改接口不会悄悄弄坏 web 版，而是在 CI 里显式报出来（详见 fnos-learned §6.18）
 python3 "$ROOT/scripts/desktop-app/check-bridge-surface.py" \
-  --dist "$TARGET" --shim "$ROOT/overlay/desktop-app/web-shim.js" || true
+  --dist "$TARGET" --shim "$ROOT/overlay/desktop-app/web-shim.js"
 
 echo "── 结果（变更文件）"
 git -C "$ROOT" status --porcelain app/desktop-app 2>/dev/null | head -30 || true
