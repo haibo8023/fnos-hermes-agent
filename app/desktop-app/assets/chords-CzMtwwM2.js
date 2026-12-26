@@ -1,0 +1,1 @@
+import{no as e}from"./storage-dEQMatgn.js";function t(t){return(e()?t.metaKey:t.ctrlKey)&&!t.shiftKey&&t.key.toLowerCase()===`l`}export{t};

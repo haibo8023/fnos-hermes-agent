@@ -1,0 +1,1 @@
+import{o as e}from"./rolldown-runtime-Cw2AbfQG.js";import{t}from"./codicon-C5XcnzVm.js";import{t as n}from"./utils-Dj7lo9KJ.js";import{W as r}from"./vendor-react-CNAyS3wb.js";var i=e(r(),1);function a({className:e,name:r,size:a=`var(--titlebar-icon-size)`,spinning:o}){return(0,i.jsx)(t,{className:n(`leading-none`,e),name:r,size:a,spinning:o})}export{a as t};

@@ -1,0 +1,1 @@
+import{ea as e}from"./storage-dEQMatgn.js";import{a as t}from"./connection-registry-state-DM3I2ILy.js";var n=t(0);function r(){n.set(n.get()+1)}var i=t({nonce:0,open:!1});function a(t,n){i.set({initialData:n,nonce:i.get().nonce+1,open:!0,profile:e(t)})}function o(){i.set({nonce:i.get().nonce,open:!1})}export{r as a,n as i,o as n,a as r,i as t};

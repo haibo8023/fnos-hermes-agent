@@ -1,1 +1,0 @@
-export{t as GatewaySettings}from"./gateway-settings-Cf4haSFJ.js";

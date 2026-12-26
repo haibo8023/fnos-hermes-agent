@@ -123,7 +123,7 @@ from agent.turn_facade import TurnFacadeMixin
 from agent.vision_message_prep import VisionMessagePrepMixin
 from agent.reasoning_params import ReasoningParamsMixin
 from agent.lazy_forward import forward as _forward, forward_static as _forward_static
-from agent.session_activity import ActivityProvenance
+from agent.session_activity import ActivityProvenance, reset_session_activity_persist_window
 from agent.process_transport import implicit_non_stream_stale_timeout
 from agent.message_sanitization import (
     deterministic_call_id as _codex_deterministic_call_id,
@@ -187,6 +187,8 @@ def _notify_context_engine_session_end(agent: Any, messages: Optional[list]) -> 
     engine = getattr(agent, "context_compressor", None)
     if engine:
         _quietly(lambda: engine.on_session_end(agent.session_id or "", messages or []))
+        from agent.compaction.session_host import reset_engine_compaction_session
+        _quietly(lambda: reset_engine_compaction_session(engine))
 
 
 def _pool_may_recover_from_rate_limit(pool) -> bool:
@@ -373,6 +375,8 @@ class AIAgent(
                     else:
                         self._session_db.patch_session_model_config(self.session_id, patch)
             self._session_db_created = True
+            # The turn's first heartbeat found no row to stamp; let the next one write its clock now.
+            reset_session_activity_persist_window(self)
         except Exception as e:
             # Transient failure (e.g. SQLite lock): _session_db_created stays False so the next turn retries.
             logger.warning("Session DB creation failed (will retry next turn): %s", e)
@@ -394,6 +398,9 @@ class AIAgent(
             # Host-owned: a plugin's on_session_reset need not know the compaction wait the host armed.
             from agent.turn_usage import discard_pending_compaction_verdict
             discard_pending_compaction_verdict(engine)
+            # Host-owned too: the engine's CompactionSession latches and any stated-window clamp.
+            from agent.compaction.session_host import reset_engine_compaction_session
+            reset_engine_compaction_session(engine)
 
         should_start = bool(old_session_id or previous_messages is not None or carry_over_context or extra_context)
         target_session_id = new_session_id or getattr(self, "session_id", "") or ""
@@ -997,7 +1004,7 @@ class AIAgent(
         _quietly(self._close_codex_session)
         if getattr(self, "_memory_manager", None) is not None:
             _quietly(self._memory_manager.release_soft)
-        from agent.prepared_compaction import release_for_agent
+        from agent.compaction.prepared_compaction import release_for_agent
         _quietly(release_for_agent, self)
         _quietly(self._release_token_memo, getattr(self, "_session_messages", None))
 
@@ -1017,7 +1024,7 @@ class AIAgent(
         _quietly(cancel_prompt_cache_warming, self, "agent_close")
         self._close_task_resources(getattr(self, "session_id", None) or "")
         self._close_active_children(soft=False)
-        from agent.prepared_compaction import release_for_agent
+        from agent.compaction.prepared_compaction import release_for_agent
         _quietly(release_for_agent, self)
         _quietly(self._drop_shared_client, lambda c: self._close_openai_client(c, reason="agent_close", shared=True))
         self._close_request_clients("agent_close")
