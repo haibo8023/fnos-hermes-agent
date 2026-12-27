@@ -1,0 +1,1 @@
+import{bn as e,gn as t}from"./storage-DDFYtTvE.js";async function n(n,r,i,a){let o=(await t(n,a)).content;return o!==i&&o!==r?`conflict`:(await e(n,r,a),`saved`)}export{n as t};
