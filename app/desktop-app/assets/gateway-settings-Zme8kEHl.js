@@ -1,1 +1,0 @@
-export{t as GatewaySettings}from"./gateway-settings-Csu-2qJ4.js";

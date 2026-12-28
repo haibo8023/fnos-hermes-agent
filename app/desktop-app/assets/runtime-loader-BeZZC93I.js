@@ -1,1 +1,0 @@
-export{Na as discoverRuntimePlugins}from"./sdk-QgYnDICK.js";

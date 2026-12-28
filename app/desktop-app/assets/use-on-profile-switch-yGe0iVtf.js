@@ -1,1 +1,0 @@
-import{o as e}from"./rolldown-runtime-Cw2AbfQG.js";import{m as t}from"./text-Iwqzox8h.js";import{K as n}from"./vendor-react-CNAyS3wb.js";import{t as r}from"./profile-DlT5VDvy.js";var i=e(n(),1);function a(e){let n=t(r),a=(0,i.useRef)(n);(0,i.useEffect)(()=>{a.current!==n&&(a.current=n,e())},[n])}export{a as t};

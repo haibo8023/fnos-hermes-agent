@@ -1,0 +1,1 @@
+export{i as dispatchNativeNotification}from"./native-notifications-BxffWSbY.js";
