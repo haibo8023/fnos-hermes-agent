@@ -1,0 +1,1 @@
+import{t as e}from"./atom-DPaP1HVd.js";import{Hm as t}from"./session-CB9Lw8iQ.js";var n=e(new Set),r=t(n,e=>[...e][0]??null),i=`hermes:pane-toggle-reveal`,a=!1;function o(e){a=!0;try{return e()}finally{a=!1}}function s(e,t){return a&&t!==`close`&&!r.get()?!1:(window.dispatchEvent(new CustomEvent(i,{detail:{id:e,mode:t}})),!0)}export{r as a,n as i,s as n,o as r,i as t};
