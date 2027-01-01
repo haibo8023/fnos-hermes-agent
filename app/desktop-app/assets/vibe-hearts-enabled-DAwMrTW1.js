@@ -1,0 +1,1 @@
+import{ao as e,um as t}from"./session-BV9BHTjz.js";var n=t(`hermes.desktop.vibeHearts.v1`,!0,{decode:e=>e!==`off`,encode:e=>e?`on`:`off`},{follow:!0});function r(t){e(`vibe_hearts`,n.get(),t),n.set(t)}export{r as n,n as t};

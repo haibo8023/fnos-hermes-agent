@@ -1,1 +1,0 @@
-import{wt as e}from"./session-BOQVhgp3.js";function t(t,n,r){let i=t.find(e=>e.storedSessionId===r)?.ownerRoute??e(n,r);if(i&&typeof i==`object`&&i.connectionId)return{connectionId:i.connectionId,profile:i.profile,...i.targetProfile?{targetProfile:i.targetProfile}:{}}}export{t};

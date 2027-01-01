@@ -1,1 +1,0 @@
-import{t as e}from"./atom-DPaP1HVd.js";import{Vf as t}from"./session-BOQVhgp3.js";var n=e({nonce:0,open:!1});function r(e,r){n.set({initialData:r,nonce:n.get().nonce+1,open:!0,profile:t(e)})}function i(){n.set({nonce:n.get().nonce,open:!1})}export{i as n,r,n as t};
