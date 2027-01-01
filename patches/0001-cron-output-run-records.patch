@@ -351,17 +351,15 @@ index d4cd5cb0..18825769 100644
      latest, path = await asyncio.to_thread(
          _with_db, profile, lambda store: _session_latest_descendant(session_id, store), read_only=True)
      if not latest:
-@@ -1078,6 +1397,10 @@ async def get_session_messages(
-     include_compacted: bool = Query(False), inline_images: bool = Query(True),
-     tool_preview_chars: _ToolPreviewChars = None,
-     before_cursor: Optional[str] = None, request: Request = None):  # type: ignore[assignment]  # None when awaited in-process
+@@ -1082,4 +1401,8 @@ async def get_session_messages(
+     if order not in (None, "oldest", "latest"):
+         raise HTTPException(status_code=400, detail="order must be one of: oldest, latest")
 +    cron_page = await asyncio.to_thread(_cron_output_messages, profile, session_id)
 +    if cron_page is not None:
 +        return _cron_output_page(cron_page, limit=limit, offset=offset, order=order)
 +
-     if order not in (None, "oldest", "latest"):
-         raise HTTPException(status_code=400, detail="order must be one of: oldest, latest")
      view = TranscriptView.DISPLAY if include_compacted else TranscriptView.ACTIVE
+     parsed_cursor = _parse_before_cursor(before_cursor, order=order, offset=offset, view=view)
 @@ -1167,6 +1490,11 @@ async def get_session_timeline(
      session_id: str, profile: Optional[str] = None,
      limit: int = Query(500, ge=1, le=500), after_row_id: int = Query(0, ge=0),
