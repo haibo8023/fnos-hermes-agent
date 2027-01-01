@@ -1,1 +1,0 @@
-import{oa as e,ta as t}from"./storage-D_eZmDA1.js";var n=e=>[`agent-settings`,e.connectionId??``,e.profile];function r(n){return e({...t(n),path:`/api/cron/jobs?profile=${encodeURIComponent(n.profile)}`})}function i(n){return e({...t(n),path:`/api/messaging/platforms?profile=${encodeURIComponent(n.profile)}`})}export{i as n,r,n as t};

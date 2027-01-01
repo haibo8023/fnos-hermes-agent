@@ -1,0 +1,1 @@
+import{o as e}from"./rolldown-runtime-Cw2AbfQG.js";import{G as t,q as n}from"./vendor-react-DNgbZINb.js";n();var r=e(t(),1);function i({className:e,type:t=`button`,...n}){return(0,r.jsx)(`button`,{className:e,"data-slot":`row-button`,type:t,...n})}export{i as t};

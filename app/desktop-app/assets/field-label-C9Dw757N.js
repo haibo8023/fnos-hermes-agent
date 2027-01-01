@@ -1,0 +1,1 @@
+import{o as e}from"./rolldown-runtime-Cw2AbfQG.js";import{K as t,q as n}from"./vendor-react-DNgbZINb.js";var r=t(),i=e(n(),1),a=(0,i.createContext)(void 0),o=a.Provider;function s(e){let t=(0,r.c)(2),n;t[0]===e?n=t[1]:(n=e===void 0?{}:e,t[0]=e,t[1]=n);let{"aria-label":o,"aria-labelledby":s,id:c}=n,l=(0,i.useContext)(a);return s??(o||c?void 0:l)}export{s as n,o as t};

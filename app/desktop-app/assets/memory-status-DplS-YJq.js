@@ -1,0 +1,1 @@
+import{t as e}from"./atom-DPaP1HVd.js";var t=e(0);function n(){t.set(t.get()+1)}export{n,t};

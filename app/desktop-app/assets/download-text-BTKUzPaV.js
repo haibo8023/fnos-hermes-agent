@@ -1,0 +1,1 @@
+import{n as e}from"./download-dIcCC3d6.js";function t(t,n,r=`text/plain`){e(new Blob([n],{type:`${r};charset=utf-8`}),t)}export{t};

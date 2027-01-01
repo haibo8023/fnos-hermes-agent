@@ -1,0 +1,1 @@
+var e=new Map;function t(e){try{return new URL(e)}catch{return null}}var n=(e,t)=>t+e.pathname+e.search+e.hash;function r(n,r){let i=t(n),a=t(r);i&&a&&i.origin!==a.origin&&e.set(a.origin,i.origin)}function i(r){let i=t(r),a=i&&e.get(i.origin);return i&&a?n(i,a):r}function a(r){let i=t(r),a=i&&[...e].findLast(([,e])=>e===i.origin)?.[0];return i&&a?n(i,a):r}export{i as n,r,a as t};

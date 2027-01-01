@@ -1,0 +1,1 @@
+var e=e=>typeof e==`string`?Number(e)||0:e,t=(t,n,r,i)=>{let a=e(t),o=Math.abs(a)%10,s=Math.abs(a)%100;return o===1&&s!==11?n:o>=2&&o<=4&&(s<12||s>14)?r:i},n=(t,n,r,i)=>{let a=e(t),o=Math.abs(a)%10,s=Math.abs(a)%100;return o===1&&s!==11?n:o>=2&&o<=4&&(s<12||s>14)?r:i};export{t as n,n as t};

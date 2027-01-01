@@ -1,0 +1,1 @@
+var e=32768;function t(t){let n=t instanceof Uint8Array?t:new Uint8Array(t),r=``;for(let t=0;t<n.length;t+=e)r+=String.fromCharCode(...n.subarray(t,t+e));return btoa(r)}function n(e){return new Promise((t,n)=>{let r=new FileReader;r.onload=()=>t(String(r.result)),r.onerror=()=>n(r.error),r.readAsDataURL(e)})}export{t as n,n as t};

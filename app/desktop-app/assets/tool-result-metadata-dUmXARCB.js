@@ -1,1 +1,0 @@
-function e(e){let t=e.result;if(typeof t==`string`)try{t=JSON.parse(t)}catch{t=void 0}let n=t&&typeof t==`object`&&!Array.isArray(t)?t:{};return{...e.toolResultMetadata,...n}}function t(e){return(typeof e?.error==`string`?e.error:e?.message)?.trim()??``}export{e as n,t};

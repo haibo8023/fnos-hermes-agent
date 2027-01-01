@@ -1,0 +1,1 @@
+import{hl as e,yl as t}from"./session-BOQVhgp3.js";async function n(n,r,i,a){let o=(await e(n,a)).content;return o!==i&&o!==r?`conflict`:(await t(n,r,a),`saved`)}export{n as t};

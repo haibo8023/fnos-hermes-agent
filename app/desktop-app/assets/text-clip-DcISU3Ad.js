@@ -1,0 +1,1 @@
+var e=new Intl.Segmenter(void 0,{granularity:`grapheme`}),t=64;function n(n,r){if(r<=0)return``;if(n.length<=r)return n;let i=e.segment(n.slice(0,r+t)).containing(r);return n.slice(0,i?.index??r)}function r(t,n){if(n<=0)return``;if(t.length<=n)return t;let r=t.length-n,i=e.segment(t).containing(r);return t.slice(i&&i.index<r?i.index+i.segment.length:r)}export{n,r as t};

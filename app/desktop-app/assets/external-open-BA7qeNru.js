@@ -1,0 +1,1 @@
+function e(){return typeof window<`u`&&typeof window.hermesDesktop?.openExternal==`function`}function t(t){t&&e()&&window.hermesDesktop?.openExternal(t)}function n(n,r){!n.defaultPrevented&&r&&e()&&(n.preventDefault(),t(r))}function r(e,t){e.button===1&&n(e,t)}export{t as i,n,e as r,r as t};
