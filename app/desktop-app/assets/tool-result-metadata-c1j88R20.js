@@ -1,0 +1,1 @@
+import{Aa as e}from"./session-states-DfRaBkXT.js";function t(t){let n=t.result;if(typeof n==`string`)try{n=e(n)}catch{n=void 0}let r=n&&typeof n==`object`&&!Array.isArray(n)?n:{};return{...t.toolResultMetadata,...r}}function n(e){return(typeof e?.error==`string`?e.error:e?.message)?.trim()??``}export{t as n,n as t};

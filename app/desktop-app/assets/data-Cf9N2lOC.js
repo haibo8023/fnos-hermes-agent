@@ -1,0 +1,1 @@
+import{gp as e,xp as t}from"./session-DaiE6V8x.js";var n=e=>[`agent-settings`,e.connectionId??``,e.profile];function r(n){return t({...e(n),path:`/api/cron/jobs?profile=${encodeURIComponent(n.profile)}`})}function i(n){return t({...e(n),path:`/api/messaging/platforms?profile=${encodeURIComponent(n.profile)}`})}export{i as n,r,n as t};
